@@ -2186,4 +2186,45 @@ var pintaEnt_v105=pintaEnt;pintaEnt=function(){pintaEnt_v105.apply(this,argument
  window.addEventListener('unhandledrejection',function(e){var m=String(e.reason&&e.reason.message||e.reason||'');if(/Sin conexión|Clave de entrenador/.test(m))return;apunta('Promesa: '+m,'')});
  window.addEventListener('online',manda)})();
 </script>
+<script>
+// v272: notificaciones en la app del entrenador (cuando un cliente te escribe, sube un vídeo, pide algo, apunta una molestia, termina un entreno o pide cita)
+(function(){var CFG={apiKey:'AIzaSyA6MNBUz8O-KaW3D0WYa4ZRy6cp_FafIMc',authDomain:'juangamarrapt-app.firebaseapp.com',projectId:'juangamarrapt-app',storageBucket:'juangamarrapt-app.firebasestorage.app',messagingSenderId:'852300028406',appId:'1:852300028406:web:5b3fb9f7ba005fead24fd7'},
+ VAPID='BOt_DOnAHL51w0epvjLrLIwO_igqelOWvDjIF-HFxSqMXzrnNx2RSgd5S6zFnZ5qe5eWm-CNjTPV9YFCRPSO7X0',K='kt_adm_push',
+ TIPOS=[['msg','Mensajes y notas de voz'],['vid','Vídeos para revisar'],['sol','Peticiones'],['mol','Molestias'],['ses','Entrenos terminados'],['cita','Citas']];
+ var IC_ON='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6zm0 18a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 21z"/></svg>',
+     IC_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0v3.6l1.6 2.8a1 1 0 0 1-.9 1.6H5.3a1 1 0 0 1-.9-1.6L6 12.6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
+ var css=document.createElement('style');css.textContent='.nt272{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .25s}.nt272.on{opacity:1}'+
+  '.nt272 .s{width:min(100%,520px);background:var(--c1);color:var(--tx);border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.2);transform:translateY(30px);transition:transform .32s cubic-bezier(.22,1,.36,1)}.nt272.on .s{transform:none}'+
+  '.nt272 h3{margin:2px 0 4px;font:500 22px "Playfair Display",Georgia,serif}.nt272 p{margin:0 0 12px;color:var(--mu);font-size:14px}'+
+  '.nt272 label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px;border-top:1px solid var(--ln);font-size:15px}.nt272 input{width:22px;height:22px;accent-color:var(--ac)}'+
+  '.nt272 .b{display:flex;gap:8px;margin-top:14px}.nt272 .b button{flex:1;border-radius:99px;padding:13px;font:600 14px "DM Sans",sans-serif;border:1px solid var(--ln);background:var(--c2);color:var(--tx)}.nt272 .b .p{background:var(--ac);border-color:var(--ac);color:var(--onac)}';
+ document.head.appendChild(css);
+ function est(){try{return JSON.parse(localStorage.getItem(K)||'null')}catch(e){return null}}
+ function guarda(o){try{o?localStorage.setItem(K,JSON.stringify(o)):localStorage.removeItem(K)}catch(e){}}
+ function activo(){var e=est();return !!(e&&e.tk&&window.Notification&&Notification.permission==='granted')}
+ function pinta(){document.querySelectorAll('.nb272').forEach(function(b){var on=activo();b.innerHTML=on?IC_ON:IC_OFF;b.setAttribute('aria-label',on?'Notificaciones activadas':'Activar notificaciones');b.title=b.getAttribute('aria-label');b.style.color=on?'var(--act)':''})}
+ function carga(u){return new Promise(function(ok,ko){if(document.querySelector('script[src="'+u+'"]')){ok();return}var s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=function(){ko(new Error('No he podido cargar las notificaciones'))};document.head.appendChild(s)})}
+ function fb(){var v='https://www.gstatic.com/firebasejs/10.14.1/';return carga(v+'firebase-app-compat.js').then(function(){return carga(v+'firebase-messaging-compat.js')}).then(function(){var a;try{a=firebase.app('coach')}catch(e){a=firebase.initializeApp(CFG,'coach')}return a.messaging()})}
+ function reg(){return navigator.serviceWorker.getRegistration('./').then(function(r){return r||navigator.serviceWorker.register('sw.js',{scope:'./'})}).then(function(r){return navigator.serviceWorker.ready.then(function(){return r})})}
+ function activa(){if(!('serviceWorker' in navigator)||!window.Notification||!('PushManager' in window)){toast(/iPhone|iPad/.test(navigator.userAgent)?'En iPhone primero añade la app a la pantalla de inicio y ábrela desde ahí':'Este navegador no admite notificaciones');return}
+  toast('Activando notificaciones…');
+  Notification.requestPermission().then(function(p){if(p!=='granted')throw new Error('Has dicho que no a los avisos. Puedes cambiarlo en los ajustes del móvil');return Promise.all([fb(),reg()])})
+  .then(function(x){return x[0].getToken({vapidKey:VAPID,serviceWorkerRegistration:x[1]})})
+  .then(function(tk){if(!tk)throw new Error('No he podido activar los avisos');return api('appAdmPushReg',tk).then(function(r){guarda({tk:tk,on:r.on});pinta();return api('appAdmPushPrueba')})})
+  .then(function(){toast('Notificaciones activadas. Te acaba de llegar una de prueba')}).catch(function(e){toast(String(e&&e.message||e))})}
+ function panel(){var e=est()||{},on=e.on||{msg:1,vid:1,sol:1,mol:1,ses:1,cita:1},d=document.createElement('div');d.className='nt272';
+  d.innerHTML='<div class="s" role="dialog" aria-label="Notificaciones"><h3>Notificaciones</h3><p>Elige de qué quieres que te avise el móvil.</p>'+TIPOS.map(function(t){return '<label>'+t[1]+'<input type="checkbox" data-k="'+t[0]+'"'+(on[t[0]]!==0?' checked':'')+'></label>'}).join('')+'<div class="b"><button type="button" class="q">Desactivar en este móvil</button><button type="button" class="p">Guardar</button></div></div>';
+  document.body.appendChild(d);requestAnimationFrame(function(){d.classList.add('on')});
+  var cierra=function(){d.classList.remove('on');setTimeout(function(){d.remove()},300)};d.addEventListener('click',function(ev){if(ev.target===d)cierra()});
+  d.querySelector('.p').onclick=function(){var o={};d.querySelectorAll('input').forEach(function(i){o[i.dataset.k]=i.checked?1:0});api('appAdmPushCfg',o).then(function(r){e.on=r.on;guarda(e);toast('Guardado');cierra()}).catch(function(x){toast(String(x&&x.message||x))})};
+  d.querySelector('.q').onclick=function(){var tk=e.tk;api('appAdmPushReg',tk,true).catch(function(){}).then(function(){return fb().then(function(m){return m.deleteToken()}).catch(function(){})}).then(function(){guarda(null);pinta();toast('Notificaciones desactivadas en este móvil');cierra()})}}
+ function pon(){document.querySelectorAll('.hd').forEach(function(h){if(h.querySelector('.nb272'))return;var b=document.createElement('button');b.type='button';b.className='ib nb272';b.onclick=function(){activo()?panel():activa()};var tm=h.querySelector('.tm270');if(tm)h.insertBefore(b,tm);else h.appendChild(b)});pinta()}
+ new MutationObserver(function(){if(document.querySelector('.hd:not(:has(.nb272))'))pon()}).observe(document.documentElement,{childList:true,subtree:true});pon();
+ // al tocar una notificación se abre ese cliente
+ function abreId(id){if(!id)return;var go=function(n){if(typeof abrir==='function'&&K){try{abrir(id)}catch(e){}}else if(n<20)setTimeout(function(){go(n+1)},300)};go(0)}
+ try{var q=new URLSearchParams(location.search).get('abrir');if(q){abreId(q);history.replaceState(null,'',location.pathname)}}catch(e){}
+ try{navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',function(ev){if(ev.data&&ev.data.abrir)abreId(ev.data.abrir)})}catch(e){}
+ // si el móvil renueva el código de avisos, se vuelve a guardar
+ setTimeout(function(){if(!activo())return;Promise.all([fb(),reg()]).then(function(x){return x[0].getToken({vapidKey:VAPID,serviceWorkerRegistration:x[1]})}).then(function(tk){var e=est()||{};if(tk&&tk!==e.tk){api('appAdmPushReg',tk).then(function(r){e.tk=tk;e.on=r.on;guarda(e)})}}).catch(function(){})},8000)})();
+</script>
 </body></html>
