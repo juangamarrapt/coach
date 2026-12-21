@@ -604,7 +604,7 @@ var EXEC='https://script.google.com/macros/s/AKfycbx8nazGEL1mNHPzSUfO3vhAKuGP8zh
  try{K=localStorage.getItem('kt_adm_k')||''}catch(e){}})();
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-function api(fn){var a=['ADMIN',K].concat([].slice.call(arguments,1)),ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort()},/Video|Media|Revision|SolIA|Nota|Sincro|CrearCliente|Informe/.test(fn)?240000:70000);
+function api(fn){var a=['ADMIN',K].concat([].slice.call(arguments,1)),ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort()},/Video|Media|Revision|SolIA|Nota|Sincro|CrearCliente|Informe/.test(fn)?240000:120000);
  return fetch(EXEC,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,a:a}),redirect:'follow',signal:ctl?ctl.signal:undefined})
  .then(function(r){clearTimeout(tm);if(!r.ok)throw new Error('Sin conexión con Google ('+r.status+')');return r.json()},function(){clearTimeout(tm);throw new Error('Sin conexión. Revisa tu internet.')})
  .then(function(j){if(!j||!j.ok){var m=(j&&j.e)||'Error';if(/Clave de entrenador/.test(m)){try{localStorage.removeItem('kt_adm_k')}catch(e){}K='';login(m)}throw new Error(m)}return j.r})}
@@ -642,7 +642,7 @@ function entrar(){var v=String($('lk').value||''),m=v.match(/[0-9a-f]{48}/);if(!
 // ---------- inicio: todos tus clientes
 function cab(tit,sub,izq,der){return '<header class="hd">'+(izq||I.seal)+'<h1>'+tit+(sub?'<small>'+sub+'</small>':'')+'</h1>'+(der||'')+'</header>'}
 function inicio(forzar){ST.c=null;$('ov').classList.remove('on');if(!ST.cl){try{ST.cl=JSON.parse(localStorage.getItem('kt_adm_cl')||'null')}catch(e){}}
- $('app').innerHTML=cab('PANEL DEL ENTRENADOR','Todos tus clientes en un sitio','','<button class="ib" onclick="velo()" aria-label="Velocidad de la app"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/></svg></button><button class="ib" id="rf" onclick="inicio(true)" aria-label="Actualizar">'+I.ref+'</button>')+'<main id="mn">'+(ST.cl?'':'<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>')+'</main>';
+ $('app').innerHTML=cab('Panel del entrenador','Todos tus clientes en un sitio','','<button class="ib" onclick="velo()" aria-label="Velocidad de la app"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/></svg></button><button class="ib" id="rf" onclick="inicio(true)" aria-label="Actualizar">'+I.ref+'</button>')+'<main id="mn">'+(ST.cl?'':'<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>')+'</main>';
  if(ST.cl)pintaInicio();$('rf').classList.add('gira');
  api('appAdmClientes',!!forzar).then(function(l){ST.cl=l;try{localStorage.setItem('kt_adm_cl',JSON.stringify(l))}catch(e){}if(!ST.c)pintaInicio()}).catch(function(e){if(K)toast(e.message)}).then(function(){var r=$('rf');if(r)r.classList.remove('gira')})}
 function pintaInicio(){var L=ST.cl||[],t={msg:0,vid:0,sol:0,mol:0};L.forEach(function(c){t.msg+=c.msg;t.vid+=c.vid;t.sol+=c.sol;t.mol+=c.mol+(c.prep||0)+(c.rend||0)});
@@ -1998,7 +1998,7 @@ function tMol(){var L=ST.c.d.mol.slice().reverse();if(!L.length){$('cn').innerHT
 function meses(){var d=new Date(),M=[];for(var i=0;i<6;i++){var x=new Date(d.getFullYear(),d.getMonth()-i,1);M.push(x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2))}return M}
 function mesNom(m){var p=String(m).split('-');return ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'][+p[1]-1]+' '+p[0].slice(2)}
 function tInf(){var M=meses();ST.mes=ST.mes||M[0];$('cn').innerHTML='<div class="mes">'+M.map(function(m){return '<button class="'+(m===ST.mes?'on':'')+'" onclick="ST.mes=\''+m+'\';tInf()">'+mesNom(m)+'</button>'}).join('')+'</div><div id="ib"><div class="sk"></div><div class="sk"></div></div>';var id=ST.c.id,mes=ST.mes;
- api('appAdmInforme',id,mes).then(function(r){if(!ST.c||ST.c.id!==id||ST.mes!==mes||ST.tab!=='inf')return;var k=function(v,t,c){return '<div style="--k:'+c+'"><b>'+v+'</b><small>'+t+'</small></div>'};
+ api('appAdmInformeMes',id,mes).then(function(r){if(!ST.c||ST.c.id!==id||ST.mes!==mes||ST.tab!=='inf')return;var k=function(v,t,c){return '<div style="--k:'+c+'"><b>'+v+'</b><small>'+t+'</small></div>'};
   $('ib').innerHTML='<div class="kg">'+k(r.ses,'sesiones','#A8323F')+k(r.dias,'días activos','#3F9A6B')+k(r.adh==null?'—':r.adh+'%','adherencia','#C08A2E')+k(r.series,'series','#7A62B8')+k(Math.round(r.kg).toLocaleString('es-ES')+' kg','movidos','#C46A3E')+k(r.cardio+'\'','de cardio','#C2414F')+'</div>'+
    (r.records&&r.records.length?'<div class="lab">RÉCORDS DEL MES</div><div class="card">'+r.records.map(esc).join('<br>')+'</div>':'')+
    (r.ejercicios&&r.ejercicios.length?'<div class="lab">EVOLUCIÓN DE CARGAS (1RM ESTIMADO)</div><div class="card">'+r.ejercicios.map(function(e){var p=e[1]?Math.round((e[2]-e[1])/e[1]*100):0;return esc(e[0])+': '+e[1]+' → '+e[2]+' kg <b style="color:'+(p>0?'var(--ve)':'var(--mu)')+'">'+(p>0?'+':'')+p+'%</b>'}).join('<br>')+'</div>':'')+
@@ -2138,31 +2138,52 @@ var pintaEnt_v105=pintaEnt;pintaEnt=function(){pintaEnt_v105.apply(this,argument
  new MutationObserver(function(){if(document.querySelector('.hd:not(:has(.tm270))'))pon()}).observe(document.documentElement,{childList:true,subtree:true});pon()})();
 </script>
 <script>
-// v271: los avisos de la pantalla principal van en un desplegable; al abrir la app salen plegados
-(function(){var ABIERTO=false;
+// v271: los bloques de avisos de la pantalla principal van en desplegables; al abrir la app salen plegados
+(function(){var TIPOS=[{c:'adhc',h:':scope>b',i:'.adhi'},{c:'av9c',h:':scope>b.av9t',i:'.av9'}],AB={};
  var css=document.createElement('style');css.textContent=
- '.adhc.pl271{padding:0!important;overflow:hidden}'+
- '.adhc.pl271>.adh271h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:14px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent}'+
- '.adhc.pl271>.adh271h b{flex:1;min-width:0;margin:0!important}'+
- '.adhc.pl271>.adh271h i{flex:none;font-style:normal;font:600 12px "DM Sans",sans-serif;color:var(--mu)}'+
- '.adhc.pl271>.adh271h svg{flex:none;width:18px;height:18px;color:var(--mu);transition:transform .35s cubic-bezier(.22,1,.36,1)}'+
- '.adhc.pl271.on>.adh271h svg{transform:rotate(180deg)}'+
- '.adhc.pl271>.adh271w{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s cubic-bezier(.22,1,.36,1)}'+
- '.adhc.pl271.on>.adh271w{grid-template-rows:1fr}'+
- '.adhc.pl271>.adh271w>div{min-height:0;overflow:hidden;padding:0 12px}'+
- '.adhc.pl271.on>.adh271w>div{padding-bottom:12px}'+
- '@media (prefers-reduced-motion:reduce){.adhc.pl271>.adh271w,.adhc.pl271>.adh271h svg{transition:none}}';
+ '.pl271{padding:0!important;overflow:hidden;background:var(--c1)!important;background-image:none!important;border:1px solid var(--ln)!important;border-radius:16px!important;box-shadow:var(--sh)!important;margin:0 0 12px!important}'+
+ '.pl271>.pl271h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:15px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}'+
+ '.pl271>.pl271h:focus-visible{outline:2px solid var(--ac);outline-offset:-2px;border-radius:16px}'+
+ '.pl271>.pl271h b{flex:1;min-width:0;margin:0!important;padding:0!important;color:var(--tx)!important;font:600 15px/1.25 "DM Sans",sans-serif!important;letter-spacing:.02em!important;font-variant-caps:all-small-caps;border:0!important;background:none!important}'+
+ '.pl271>.pl271h em{flex:none;font-style:normal;min-width:24px;height:24px;padding:0 8px;box-sizing:border-box;border-radius:99px;display:flex;align-items:center;justify-content:center;font:600 12.5px "DM Sans",sans-serif;background:var(--ac);color:var(--onac)}'+
+ '.pl271>.pl271h i{flex:none;font-style:normal;font:500 13px "DM Sans",sans-serif;color:var(--mu)}'+
+ '.pl271>.pl271h svg{flex:none;width:18px;height:18px;color:var(--mu);transition:transform .35s cubic-bezier(.22,1,.36,1)}'+
+ '.pl271.on>.pl271h svg{transform:rotate(180deg)}'+
+ '.pl271>.pl271w{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s cubic-bezier(.22,1,.36,1)}'+
+ '.pl271.on>.pl271w{grid-template-rows:1fr}'+
+ '.pl271>.pl271w>div{min-height:0;overflow:hidden;padding:0 12px}'+
+ '.pl271.on>.pl271w>div{padding-bottom:12px;border-top:1px solid var(--ln);padding-top:10px}'+
+ '@media (prefers-reduced-motion:reduce){.pl271>.pl271w,.pl271>.pl271h svg{transition:none}}';
  document.head.appendChild(css);
- function monta(c){if(c.classList.contains('pl271'))return;var t=c.querySelector(':scope>b');if(!t)return;
-  var n=c.querySelectorAll('.adhi').length;
-  var h=document.createElement('button');h.type='button';h.className='adh271h';h.setAttribute('aria-expanded',ABIERTO?'true':'false');
-  var w=document.createElement('div');w.className='adh271w';var in_=document.createElement('div');w.appendChild(in_);
-  [].slice.call(c.childNodes).forEach(function(x){if(x!==t)in_.appendChild(x)});
-  h.appendChild(t);if(n){var i=document.createElement('i');i.textContent=ABIERTO?'Ocultar':'Ver';h.appendChild(i)}
+ function monta(c,T){if(c.classList.contains('pl271'))return;var t=c.querySelector(T.h);if(!t)return;
+  var n=c.querySelectorAll(T.i).length,ab=!!AB[T.c];
+  var h=document.createElement('button');h.type='button';h.className='pl271h';h.setAttribute('aria-expanded',ab?'true':'false');
+  var w=document.createElement('div');w.className='pl271w';var dentro=document.createElement('div');w.appendChild(dentro);
+  [].slice.call(c.childNodes).forEach(function(x){if(x!==t)dentro.appendChild(x)});
+  var tx=t.textContent.replace(/^[^\wÁÉÍÓÚÑáéíóúñ]+/,'').trim(),m=tx.match(/^HOY\s*·\s*(\d+)\s*AVISOS?$/i);
+  if(m){tx='Avisos de hoy';n=+m[1]}else{m=tx.match(/^(\d+)\s+(.*)$/);if(m){n=+m[1];tx=m[2]}}
+  t.textContent=tx.charAt(0).toUpperCase()+tx.slice(1).toLowerCase();
+  h.appendChild(t);if(n){var e=document.createElement('em');e.textContent=n;h.appendChild(e)}
+  var i=document.createElement('i');i.textContent=ab?'Ocultar':'Ver';h.appendChild(i);
   h.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>');
-  c.appendChild(h);c.appendChild(w);c.classList.add('pl271');c.classList.toggle('on',ABIERTO);
-  h.onclick=function(){ABIERTO=!c.classList.contains('on');c.classList.toggle('on',ABIERTO);h.setAttribute('aria-expanded',ABIERTO?'true':'false');var i=h.querySelector('i');if(i)i.textContent=ABIERTO?'Ocultar':'Ver';try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}}
- function mira(){document.querySelectorAll('.adhc:not(.pl271)').forEach(monta)}
+  c.appendChild(h);c.appendChild(w);c.classList.add('pl271');c.classList.toggle('on',ab);
+  h.onclick=function(){var v=!c.classList.contains('on');AB[T.c]=v;c.classList.toggle('on',v);h.setAttribute('aria-expanded',v?'true':'false');i.textContent=v?'Ocultar':'Ver';try{navigator.vibrate&&navigator.vibrate(8)}catch(x){}}}
+ function mira(){TIPOS.forEach(function(T){document.querySelectorAll('.'+T.c+':not(.pl271)').forEach(function(c){monta(c,T)})})}
  new MutationObserver(mira).observe(document.documentElement,{childList:true,subtree:true});mira()})();
+</script>
+<script>
+// v271: si una lectura falla por la conexión se reintenta sola una vez; los fallos se apuntan para poder arreglarlos
+(function(){var LEE=/^appAdm(Clientes|Cliente|Entreno|Adh|Av90|Lab|Fallos95|Dias95|Cardio95|Cardio99|InformeMes|Sesiones|Eval|Cuentas|Decisiones|SimBase|Perfil105|Tiempos|Mensajes|Ejercicios|EntSemana|Comparar|EntCom|Solicitudes|Copiloto|EjDetalle|PiaOpciones|Dias96Res|Fallos96Cache|EntP93)$/;
+ var Q=[],T=0,V=(document.querySelector('meta[name="jg-v"]')||{}).content||'coach 271';
+ function apunta(m,w){try{if(/Clave de entrenador/.test(m))return;Q.push({m:String(m).slice(0,400),w:String(w||'').slice(0,200),ua:navigator.userAgent.slice(0,160),v:V});clearTimeout(T);T=setTimeout(manda,4000)}catch(e){}}
+ function manda(){if(!Q.length||!navigator.onLine)return;var L=Q.splice(0,10);try{ORIG('appAdmErrorCoach',L).catch(function(){})}catch(e){}}
+ var ORIG=api;
+ api=function(fn){var a=arguments,self=this,t0=Date.now();
+  return ORIG.apply(self,a).catch(function(e){var m=String(e&&e.message||e);
+   if(LEE.test(fn)&&/Sin conexión/.test(m)&&navigator.onLine){return new Promise(function(r){setTimeout(r,1500)}).then(function(){return ORIG.apply(self,a)}).catch(function(e2){apunta(fn+': '+(e2&&e2.message||e2)+' (reintentado)',(Date.now()-t0)+' ms');throw e2})}
+   apunta(fn+': '+m,(Date.now()-t0)+' ms');throw e})};
+ window.addEventListener('error',function(e){apunta('JS '+e.message,(e.filename||'').split('/').pop()+':'+e.lineno)});
+ window.addEventListener('unhandledrejection',function(e){var m=String(e.reason&&e.reason.message||e.reason||'');if(/Sin conexión|Clave de entrenador/.test(m))return;apunta('Promesa: '+m,'')});
+ window.addEventListener('online',manda)})();
 </script>
 </body></html>
