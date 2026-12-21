@@ -464,6 +464,14 @@ input,textarea,select{font-family:"DM Sans",sans-serif}
 .tabs button,.btn,.entabs button,main button{font-variant-caps:all-small-caps;letter-spacing:.03em}
 .cl,.cl *,.kpi,.kpi *,.bus *{font-variant-caps:normal;letter-spacing:normal}
 textarea,input{background:var(--c1)!important;border:1px solid var(--ln)!important;border-radius:14px}
+/* barra de herramientas del entreno: botones sobrios, todos iguales; el granate solo en lo importante */
+.enbar>button{background:var(--c1)!important;color:var(--tx)!important;border:1px solid var(--ln)!important;box-shadow:none!important;background-image:none!important;font-weight:600!important;border-radius:99px!important}
+.enbar>button svg{color:var(--mu)!important;stroke:currentColor}
+.enbar>button.enpet{color:var(--act)!important;border-color:color-mix(in srgb,var(--ac) 35%,var(--ln))!important}
+.enbar>button:active{transform:scale(.97)}
+.tabs button{font-size:14px!important;padding:8px 14px!important}
+.entabs button{font-size:13.5px!important}
+.chip{font-weight:600}
 </style></head><body>
 <div id="app"></div><div class="ov" id="ov"></div><div class="toast" id="toast"></div>
 <script>
