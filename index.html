@@ -478,7 +478,7 @@ function fDia(f){var p=String(f||'').split('-');return p.length===3?p[2]+'/'+p[1
 function ini(n){return String(n||'?').trim().split(/\s+/).slice(0,2).map(function(x){return x.charAt(0)}).join('').toUpperCase()}
 
 // ---------- acceso
-function login(msg){$('ov').classList.remove('on');$('app').innerHTML='<div class="log">'+I.seal.replace('class="seal"','class="seal" style="width:70px;height:70px"')+'<h2>Panel del entrenador</h2><p>'+(msg?esc(msg):'Abre el enlace que te da PLANES AUTO en el menú <b>JuanGamarraPT → 🔑 Mi panel de entrenador</b>, o pégalo aquí.')+'</p><input id="lk" placeholder="Pega aquí tu enlace o tu clave" autocomplete="off"><button class="btn" onclick="entrar()">ENTRAR</button></div>'}
+function login(msg){$('ov').classList.remove('on');$('app').innerHTML='<div class="log">'+I.seal.replace('class="seal"','class="seal" style="width:70px;height:70px"')+'<h2>Panel del entrenador</h2><p>'+(msg?esc(msg):'Abre el enlace que te da PLANES AUTO en el menú <b>JuanGamarraPT → Todos mis clientes → Mi app de entrenador</b>, o pégalo aquí.')+'</p><input id="lk" placeholder="Pega aquí tu enlace o tu clave" autocomplete="off"><button class="btn" onclick="entrar()">ENTRAR</button></div>'}
 function entrar(){var v=String($('lk').value||''),m=v.match(/[0-9a-f]{48}/);if(!m){toast('Ese enlace no tiene una clave válida');return}K=m[0];try{localStorage.setItem('kt_adm_k',K)}catch(e){}inicio(true)}
 
 // ---------- inicio: todos tus clientes
