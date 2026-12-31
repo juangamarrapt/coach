@@ -13,12 +13,14 @@ main{width:100%;max-width:460px;flex:1;display:flex;flex-direction:column;gap:16
 textarea{width:100%;min-height:92px;border:1px solid var(--line);border-radius:18px;background:var(--box);color:var(--ink);padding:14px 16px;font:inherit;font-size:18px;resize:vertical}
 .row{display:flex;gap:10px;flex-wrap:wrap}button,a.b{font:inherit;font-weight:650;min-height:50px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.row>*{flex:1}
 .main{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.55}:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-#ok{background:var(--box);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px}#ok b{font-size:20px;line-height:1.25;overflow-wrap:anywhere}#ok span{color:var(--soft)}#setup{background:var(--box);border-radius:20px;padding:18px}
+#ok{background:var(--box);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px}#ok b{font-size:20px;line-height:1.25;overflow-wrap:anywhere}#ok span{color:var(--soft)}#live{margin:0;min-height:92px;font-size:22px;line-height:1.35;text-align:center;overflow-wrap:anywhere}#cancel{align-self:center}#setup{background:var(--box);border-radius:20px;padding:18px}
 </style></head><body><main>
 <h1>Mi Agenda</h1>
 <section id="setup" hidden>Falta conectar este móvil. Abre en él el enlace que te da Google al terminar la instalación y pulsa «Conectar este móvil».</section>
-<button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-<p id="say" role="status">Toca y di, por ejemplo, «dentista mañana a las 10».</p>
+<button id="mic" aria-label="Hablar"><svg id="icon-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><svg id="icon-ok" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+<p id="say" role="status">Toca y di, por ejemplo, «dentista mañana a las 10, apúntalo».</p>
+<p id="live" aria-live="off" hidden></p>
+<button id="cancel" hidden>Cancelar</button>
 <section id="ok" hidden><b id="what"></b><span id="when"></span><div class="row"><button id="undo">Deshacer</button><a class="b" id="wa" target="_blank" rel="noopener">WhatsApp</a></div></section>
 <form id="form"><textarea id="text" maxlength="4000" aria-label="Qué apunto" placeholder="También puedes escribir o pegar un WhatsApp"></textarea>
 <div class="row" style="margin-top:10px"><button type="button" id="paste">Pegar</button><button class="main" id="send">Apuntar</button></div></form>
@@ -122,17 +124,39 @@ const send = async () => {
 $("form").onsubmit = e => { e.preventDefault(); send(); };
 $("undo").onclick = async () => { if (!last) return; $("undo").disabled = true; tell("Quitando…"); try { await post({ do: "undo", id: last }); last = null; $("ok").hidden = true; tell("Quitado."); } catch { $("undo").disabled = false; tell("No lo he podido quitar. Hazlo desde Mi Agenda."); } };
 $("paste").onclick = async () => { try { const t = await navigator.clipboard.readText(); if (t.trim()) { $("text").value = t.slice(0, 4000); tell("Míralo y pulsa Apuntar."); } else tell("No hay nada copiado."); } catch { $("text").focus(); tell("Mantén pulsado el cuadro y elige Pegar."); } };
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
-const listen = () => {
-  if (rec) return rec.stop(); if (busy) return;
-  if (!SR) { $("text").focus(); return tell("Este navegador no escucha. Abre la página en Chrome."); }
-  let heard = "", failed = ""; const r = rec = new SR(); r.lang = "es-ES"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  r.onstart = () => { $("mic").classList.add("on"); $("mic").ariaLabel = "Parar"; $("ok").hidden = true; tell("Te escucho…"); };
-  r.onresult = e => { heard = [...e.results].map(x => x[0].transcript).join(" ").replace(/\s+/g, " ").trim(); $("text").value = heard; };
-  r.onerror = e => { failed = e.error; };
-  r.onend = () => { rec = null; $("mic").classList.remove("on"); $("mic").ariaLabel = "Hablar"; if (failed === "not-allowed" || failed === "service-not-allowed") tell("Toca el micrófono y dale a Permitir. Si no sale, actívalo en los permisos de Chrome."); else if (failed === "network") tell("El dictado necesita internet."); else if (heard) send(); else tell("No te he oído. Toca y prueba otra vez."); };
-  try { r.start(); } catch { rec = null; tell("Toca el micrófono otra vez."); }
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// Escucha hasta que se pulsa Listo. Chrome corta en cada pausa: se vuelve a abrir solo y se va sumando lo dicho.
+const QUIET = 60000, FATAL = ["not-allowed", "service-not-allowed", "audio-capture", "network", "language-not-supported"]; let ear = null;
+const WORD = /(?:^|[\s,.;])(?:y\s+)?(?:ap[uú]nta|env[ií]a)\s?lo[\s.,!]*$/i;   // al final de lo dicho: se envía solo
+const clean = t => t.replace(/\s+/g, " ").trim();
+const show = on => { $("mic").classList.toggle("on", on); $("mic").ariaLabel = on ? "Listo" : "Hablar"; $("icon-mic").toggleAttribute("hidden", on); $("icon-ok").toggleAttribute("hidden", !on); $("cancel").hidden = !on; $("form").hidden = on; $("live").hidden = !on; };
+const finish = how => {   // how: "send", "keep" o "cancel"
+  const e = ear; if (!e) return; ear = null; clearTimeout(e.timer); clearTimeout(e.quiet); clearTimeout(e.word); try { how === "cancel" ? e.rec?.abort() : e.rec?.stop(); } catch {}
+  const text = clean(clean(e.done + " " + e.now).replace(WORD, "")); show(false);
+  if (how === "cancel") { $("text").value = e.before; return tell("Cancelado."); }
+  $("text").value = clean(e.before + " " + text);
+  if (e.fail === "not-allowed" || e.fail === "service-not-allowed") return tell("Toca el micrófono y dale a Permitir. Si no sale, actívalo en los permisos de Chrome.");
+  if (e.fail === "audio-capture") return tell("No encuentro el micrófono.");
+  if (e.fail === "network") return tell("El dictado necesita internet." + (text ? " Lo que has dicho sigue abajo." : ""));
+  if (!text) return tell("No te he oído. Toca y prueba otra vez.");
+  how === "send" ? send() : tell("He dejado de escuchar. Míralo y pulsa Apuntar.");
 };
+const done = () => { const e = ear; if (!e || e.ending) return; e.ending = true; tell("Un momento…"); try { e.rec.stop(); } catch {} e.timer = setTimeout(() => ear === e && finish("send"), 1500); };   // espera las últimas palabras
+const open = e => {
+  const r = e.rec = new SR(); r.lang = "es-ES"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.onresult = v => { if (ear !== e) return; e.now = clean([...v.results].map(x => x[0].transcript).join(" ")); const all = clean(e.done + " " + e.now); $("live").textContent = all; e.wake(); clearTimeout(e.word); if (WORD.test(all)) e.word = setTimeout(() => ear === e && done(), 700); };
+  r.onerror = v => { if (FATAL.includes(v.error)) e.fail = v.error; };
+  r.onend = () => { if (ear !== e) return; e.done = clean(e.done + " " + e.now); e.now = ""; if (e.ending || WORD.test(e.done)) return finish("send"); if (e.fail) return finish("keep"); clearTimeout(e.timer); e.timer = setTimeout(() => ear === e && !e.ending && open(e), 120); };
+  try { r.start(); } catch { e.timer = setTimeout(() => ear === e && open(e), 400); }
+};
+const listen = () => {
+  if (ear) return ear.done || ear.now ? done() : finish("keep"); if (busy) return;
+  if (!SR) { $("text").focus(); return tell("Este navegador no escucha. Abre la página en Chrome."); }
+  const e = ear = { done: "", now: "", before: clean($("text").value), fail: "", ending: false, rec: null, timer: 0, quiet: 0, wake: () => { clearTimeout(e.quiet); e.quiet = setTimeout(() => ear === e && finish("keep"), QUIET); } };
+  $("ok").hidden = true; $("live").textContent = ""; show(true); tell("Te escucho, sin prisa. Al acabar, di «apúntalo» o pulsa el botón."); e.wake(); open(e);
+};
+$("cancel").onclick = () => finish("cancel");
+document.addEventListener("visibilitychange", () => { if (document.hidden) finish("keep"); });
 $("mic").onclick = listen;
 (async () => {
   const q = new URLSearchParams(location.search); let shared = "";
