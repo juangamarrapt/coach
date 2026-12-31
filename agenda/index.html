@@ -13,7 +13,7 @@ main{width:100%;max-width:460px;flex:1;display:flex;flex-direction:column;gap:16
 textarea{width:100%;min-height:92px;border:1px solid var(--line);border-radius:18px;background:var(--box);color:var(--ink);padding:14px 16px;font:inherit;font-size:18px;resize:vertical}
 .row{display:flex;gap:10px;flex-wrap:wrap}button,a.b{font:inherit;font-weight:650;min-height:50px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.row>*{flex:1}
 .main{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.55}:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-#ok{background:var(--box);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px}#ok b{font-size:20px;line-height:1.25;overflow-wrap:anywhere}#ok span{color:var(--soft)}#live{margin:0;min-height:92px;font-size:22px;line-height:1.35;text-align:center;overflow-wrap:anywhere}#cancel{align-self:center}#setup{background:var(--box);border-radius:20px;padding:18px}
+#ok{background:var(--box);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px}#ok b{font-size:20px;line-height:1.25;overflow-wrap:anywhere}#ok span{color:var(--soft)}#live{margin:0;min-height:92px;font-size:22px;line-height:1.35;text-align:center;overflow-wrap:anywhere}#cancel,#free{align-self:center}#free{gap:10px;min-height:44px}#free i{width:34px;height:20px;border-radius:99px;background:var(--line);position:relative}#free i:after{content:"";position:absolute;inset:3px auto 3px 3px;width:14px;border-radius:50%;background:#fff;transition:left .15s}#free[aria-checked=true] i{background:var(--acc)}#free[aria-checked=true] i:after{left:17px}#setup{background:var(--box);border-radius:20px;padding:18px}
 </style></head><body><main>
 <h1>Mi Agenda</h1>
 <section id="setup" hidden>Falta conectar este móvil. Abre en él el enlace que te da Google al terminar la instalación y pulsa «Conectar este móvil».</section>
@@ -21,6 +21,7 @@ textarea{width:100%;min-height:92px;border:1px solid var(--line);border-radius:1
 <p id="say" role="status">Toca y di, por ejemplo, «dentista mañana a las 10, apúntalo».</p>
 <p id="live" aria-live="off" hidden></p>
 <button id="cancel" hidden>Cancelar</button>
+<button id="free" role="switch" aria-checked="false"><i></i><span id="freeword">Manos libres</span></button>
 <section id="ok" hidden><b id="what"></b><span id="when"></span><div class="row"><button id="undo">Deshacer</button><a class="b" id="wa" target="_blank" rel="noopener">WhatsApp</a></div></section>
 <form id="form"><textarea id="text" maxlength="4000" aria-label="Qué apunto" placeholder="También puedes escribir o pegar un WhatsApp"></textarea>
 <div class="row" style="margin-top:10px"><button type="button" id="paste">Pegar</button><button class="main" id="send">Apuntar</button></div></form>
@@ -126,43 +127,80 @@ $("undo").onclick = async () => { if (!last) return; $("undo").disabled = true; 
 $("paste").onclick = async () => { try { const t = await navigator.clipboard.readText(); if (t.trim()) { $("text").value = t.slice(0, 4000); tell("Míralo y pulsa Apuntar."); } else tell("No hay nada copiado."); } catch { $("text").focus(); tell("Mantén pulsado el cuadro y elige Pegar."); } };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 // Escucha hasta que se pulsa Listo. Chrome corta en cada pausa: se vuelve a abrir solo y se va sumando lo dicho.
-const QUIET = 60000, FATAL = ["not-allowed", "service-not-allowed", "audio-capture", "network", "language-not-supported"]; let ear = null;
+// Con «manos libres» espera a oír «oye agenda» mientras la página está abierta y a la vista.
+const QUIET = 60000, REST = 1800000, FATAL = ["not-allowed", "service-not-allowed", "audio-capture", "network", "language-not-supported"]; let ear = null, free = false, lock = null, restUntil = 0;
 const WORD = /(?:^|[\s,.;])(?:y\s+)?(?:ap[uú]nta|env[ií]a)\s?lo[\s.,!]*$/i;   // al final de lo dicho: se envía solo
+const WAKE = /^.*?(?:^|[\s,.])(?:oye|oie|hoy|ey|hey|hei|hola)[\s,]+(?:a\s+|mi\s+|la\s+)?agenda(?=$|[\s,.])[\s,.]*/i;   // despierta al micrófono
 const clean = t => t.replace(/\s+/g, " ").trim();
-const show = on => { $("mic").classList.toggle("on", on); $("mic").ariaLabel = on ? "Listo" : "Hablar"; $("icon-mic").toggleAttribute("hidden", on); $("icon-ok").toggleAttribute("hidden", !on); $("cancel").hidden = !on; $("form").hidden = on; $("live").hidden = !on; };
-const finish = how => {   // how: "send", "keep" o "cancel"
-  const e = ear; if (!e) return; ear = null; clearTimeout(e.timer); clearTimeout(e.quiet); clearTimeout(e.word); try { how === "cancel" ? e.rec?.abort() : e.rec?.stop(); } catch {}
-  const text = clean(clean(e.done + " " + e.now).replace(WORD, "")); show(false);
-  if (how === "cancel") { $("text").value = e.before; return tell("Cancelado."); }
-  $("text").value = clean(e.before + " " + text);
-  if (e.fail === "not-allowed" || e.fail === "service-not-allowed") return tell("Toca el micrófono y dale a Permitir. Si no sale, actívalo en los permisos de Chrome.");
-  if (e.fail === "audio-capture") return tell("No encuentro el micrófono.");
-  if (e.fail === "network") return tell("El dictado necesita internet." + (text ? " Lo que has dicho sigue abajo." : ""));
-  if (!text) return tell("No te he oído. Toca y prueba otra vez.");
-  how === "send" ? send() : tell("He dejado de escuchar. Míralo y pulsa Apuntar.");
+let audio = null;
+const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== "running") audio.resume().catch(() => {}); } catch {} };
+const chime = on => {   // sube: conectado. Baja: desconectado
+  wakeAudio(); if (!audio || audio.state !== "running") return; const t = audio.currentTime + .02;
+  (on ? [587, 880] : [587, 392]).forEach((f, k) => { const o = audio.createOscillator(), g = audio.createGain(), a = t + k * .13; o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(.0001, a); g.gain.exponentialRampToValueAtTime(.3, a + .02); g.gain.exponentialRampToValueAtTime(.0001, a + (k ? .3 : .16)); o.connect(g).connect(audio.destination); o.start(a); o.stop(a + .32); });
+  document.body.dataset.sound = on ? "on" : "off";
 };
-const done = () => { const e = ear; if (!e || e.ending) return; e.ending = true; tell("Un momento…"); try { e.rec.stop(); } catch {} e.timer = setTimeout(() => ear === e && finish("send"), 1500); };   // espera las últimas palabras
+addEventListener("pointerdown", wakeAudio, { passive: true });
+const show = on => { $("mic").classList.toggle("on", on); $("mic").ariaLabel = on ? "Listo" : "Hablar"; $("icon-mic").toggleAttribute("hidden", on); $("icon-ok").toggleAttribute("hidden", !on); $("cancel").hidden = !on; $("form").hidden = on; $("free").hidden = on; $("live").hidden = !on; };
+const said = e => { const all = clean(e.done + " " + e.now); return e.woke ? all.replace(WAKE, "") : all; };
+const shut = (e, abort) => { ear = null; for (const k of ["timer", "quiet", "word"]) clearTimeout(e[k]); try { abort ? e.rec?.abort() : e.rec?.stop(); } catch {} };
+const WHY = f => (/not-allowed/.test(f) ? "Toca el micrófono y dale a Permitir. Si no sale, actívalo en los permisos de Chrome." : f === "audio-capture" ? "No encuentro el micrófono." : f === "network" ? "El dictado necesita internet." : "Aquí no puedo escuchar en español.");
+const finish = async how => {   // how: "send", "keep" o "cancel"
+  const e = ear; if (!e || e.standby) return; const text = clean(said(e).replace(WORD, "")); shut(e, how === "cancel"); show(false); if (e.live) chime(false);
+  if (how === "cancel") { $("text").value = e.before; tell("Cancelado."); }
+  else {
+    $("text").value = clean(e.before + " " + text);
+    if (e.fail) { setFree(false); return tell(WHY(e.fail) + (text ? " Lo que has dicho sigue abajo." : "")); }
+    if (!text) tell("No te he oído. Prueba otra vez."); else if (how === "send") await send(); else tell("He dejado de escuchar. Míralo y pulsa Apuntar.");
+  }
+  setTimeout(standby, 900);
+};
+const done = () => { const e = ear; if (!e || e.standby || e.ending) return; e.ending = true; tell("Un momento…"); try { e.rec.stop(); } catch {} e.timer = setTimeout(() => ear === e && finish("send"), 1500); };   // espera las últimas palabras
+const active = e => {   // de esperar a escuchar
+  e.standby = false; e.before = clean($("text").value); $("ok").hidden = true; $("live").textContent = said(e); show(true); tell("Te escucho, sin prisa. Al acabar, di «apúntalo» o pulsa el botón."); e.wake();
+};
+const heard = e => {
+  if (e.standby) { if (!WAKE.test(clean(e.now))) return; e.woke = true; active(e); e.live = true; chime(true); }
+  const all = said(e); $("live").textContent = all; e.wake(); clearTimeout(e.word); if (WORD.test(all)) e.word = setTimeout(() => ear === e && done(), 700);
+};
 const open = e => {
-  const r = e.rec = new SR(); r.lang = "es-ES"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  r.onresult = v => { if (ear !== e) return; e.now = clean([...v.results].map(x => x[0].transcript).join(" ")); const all = clean(e.done + " " + e.now); $("live").textContent = all; e.wake(); clearTimeout(e.word); if (WORD.test(all)) e.word = setTimeout(() => ear === e && done(), 700); };
+  const r = e.rec = new SR(), t0 = Date.now(); r.lang = "es-ES"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.onstart = () => { if (ear === e && !e.standby && !e.live) { e.live = true; chime(true); } };
+  r.onresult = v => { if (ear !== e) return; e.now = clean([...v.results].map(x => x[0].transcript).join(" ")); heard(e); };
   r.onerror = v => { if (FATAL.includes(v.error)) e.fail = v.error; };
-  r.onend = () => { if (ear !== e) return; e.done = clean(e.done + " " + e.now); e.now = ""; if (e.ending || WORD.test(e.done)) return finish("send"); if (e.fail) return finish("keep"); clearTimeout(e.timer); e.timer = setTimeout(() => ear === e && !e.ending && open(e), 120); };
+  r.onend = () => {
+    if (ear !== e) return;
+    if (e.standby) {
+      e.now = ""; if (e.fail) { const f = e.fail; shut(e); setFree(false); return tell(WHY(f)); }
+      if (Date.now() > restUntil) { shut(e); setFree(false); return tell("He quitado Manos libres tras media hora sin usarlo."); }
+      e.short = Date.now() - t0 < 600 ? Math.min(e.short + 1, 6) : 0; clearTimeout(e.timer); e.timer = setTimeout(() => ear === e && open(e), 200 + e.short * 700); return;
+    }
+    e.done = clean(e.done + " " + e.now); e.now = ""; if (e.ending || WORD.test(said(e))) return finish("send"); if (e.fail) return finish("keep"); clearTimeout(e.timer); e.timer = setTimeout(() => ear === e && !e.ending && open(e), 120);
+  };
   try { r.start(); } catch { e.timer = setTimeout(() => ear === e && open(e), 400); }
 };
+const fresh = standby => { const e = { standby, woke: false, live: false, done: "", now: "", before: "", fail: "", ending: false, rec: null, timer: 0, quiet: 0, word: 0, short: 0, wake: () => { restUntil = Date.now() + REST; clearTimeout(e.quiet); e.quiet = setTimeout(() => ear === e && finish("keep"), QUIET); } }; return ear = e; };
 const listen = () => {
-  if (ear) return ear.done || ear.now ? done() : finish("keep"); if (busy) return;
+  if (ear && !ear.standby) return said(ear) ? done() : finish("keep"); if (busy) return;
   if (!SR) { $("text").focus(); return tell("Este navegador no escucha. Abre la página en Chrome."); }
-  const e = ear = { done: "", now: "", before: clean($("text").value), fail: "", ending: false, rec: null, timer: 0, quiet: 0, wake: () => { clearTimeout(e.quiet); e.quiet = setTimeout(() => ear === e && finish("keep"), QUIET); } };
-  $("ok").hidden = true; $("live").textContent = ""; show(true); tell("Te escucho, sin prisa. Al acabar, di «apúntalo» o pulsa el botón."); e.wake(); open(e);
+  if (ear) shut(ear, true);
+  const e = fresh(false); active(e); open(e);
 };
+const standby = () => { if (!free || ear || busy || document.hidden || !SR) return; if ($("ok").hidden && !$("text").value) tell("Di «oye agenda» cuando quieras."); open(fresh(true)); };
+const setFree = async (on, byHand) => {
+  free = on; $("free").ariaChecked = on; $("freeword").textContent = on ? "Manos libres, puesto" : "Manos libres"; try { localStorage.setItem("mi-agenda-libre", on ? "1" : ""); } catch {}
+  if (!on) { if (ear?.standby) shut(ear, true); lock?.release().catch(() => {}); lock = null; if (byHand) tell("Manos libres quitado."); return; }
+  restUntil = Date.now() + REST; standby(); try { lock = await navigator.wakeLock?.request("screen"); if (!free) { lock?.release().catch(() => {}); lock = null; } } catch {}
+};
+$("free").onclick = () => { if (!SR) return tell("Este navegador no escucha. Abre la página en Chrome."); setFree(!free, true); };
 $("cancel").onclick = () => finish("cancel");
-document.addEventListener("visibilitychange", () => { if (document.hidden) finish("keep"); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ear?.standby) shut(ear, true); else finish("keep"); } else if (free) setFree(true); });
 $("mic").onclick = listen;
 (async () => {
   const q = new URLSearchParams(location.search); let shared = "";
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   if (q.has("compartido")) { try { const c = await caches.open("compartido"), r = await c.match("texto"); if (r) { shared = await r.text(); await c.delete("texto"); } } catch {} history.replaceState(null, "", location.pathname); }
+  try { if (!shared && !q.has("escucha") && SR && localStorage.getItem("mi-agenda-libre") === "1" && (await navigator.permissions.query({ name: "microphone" })).state === "granted") setFree(true); } catch {}
   if (shared) { $("text").value = shared.slice(0, 4000); return tell("Míralo y pulsa Apuntar."); }
-  if (q.has("escucha")) { history.replaceState(null, "", location.pathname); if (SR && GOOD.test(store.get())) { let st = "prompt"; try { st = (await navigator.permissions.query({ name: "microphone" })).state; } catch {} if (st === "granted") listen(); else tell("Toca el micrófono y habla."); } }
+  if (q.has("escucha")) { history.replaceState(null, "", location.pathname); if (SR && GOOD.test(store.get())) { let st = "prompt"; try { st = (await navigator.permissions.query({ name: "microphone" })).state; } catch {} if (st === "granted") { try { free = localStorage.getItem("mi-agenda-libre") === "1"; } catch {} if (free) { $("free").ariaChecked = true; $("freeword").textContent = "Manos libres, puesto"; } listen(); return; } else tell("Toca el micrófono y habla."); } }
 })();
 </script></body></html>
