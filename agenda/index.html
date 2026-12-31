@@ -1,0 +1,144 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mi Agenda, micrófono</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data:; base-uri 'none'; form-action 'self'">
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="#f6f1f0"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="#1f1114">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f1f0,#1f1114);--ink:light-dark(#2b1016,#fff1f3);--soft:light-dark(#6b5055,#cdb5ba);--box:light-dark(#fff,#2d191e);--line:light-dark(#b79ba0,#7c555e);--acc:light-dark(#8a1c34,#bc3e59)}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:28px 20px max(24px,env(safe-area-inset-bottom))}
+main{width:100%;max-width:460px;flex:1;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:24px;line-height:1.15}
+#mic{align-self:center;width:176px;height:176px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center;margin:20px 0 4px;touch-action:manipulation}#mic svg{width:72px;height:72px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#mic.on{outline:10px solid color-mix(in srgb,var(--acc) 35%,transparent)}@media(prefers-reduced-motion:no-preference){#mic.on{animation:p 1.2s infinite}@keyframes p{50%{outline-width:20px}}}
+#say{text-align:center;min-height:50px;margin:0;font-size:18px}
+textarea{width:100%;min-height:92px;border:1px solid var(--line);border-radius:18px;background:var(--box);color:var(--ink);padding:14px 16px;font:inherit;font-size:18px;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap}button,a.b{font:inherit;font-weight:650;min-height:50px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.row>*{flex:1}
+.main{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.55}:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#ok{background:var(--box);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px}#ok b{font-size:20px;line-height:1.25;overflow-wrap:anywhere}#ok span{color:var(--soft)}#setup{background:var(--box);border-radius:20px;padding:18px}
+</style></head><body><main>
+<h1>Mi Agenda</h1>
+<section id="setup" hidden>Falta conectar este móvil. Abre en él el enlace que te da Google al terminar la instalación y pulsa «Conectar este móvil».</section>
+<button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+<p id="say" role="status">Toca y di, por ejemplo, «dentista mañana a las 10».</p>
+<section id="ok" hidden><b id="what"></b><span id="when"></span><div class="row"><button id="undo">Deshacer</button><a class="b" id="wa" target="_blank" rel="noopener">WhatsApp</a></div></section>
+<form id="form"><textarea id="text" maxlength="4000" aria-label="Qué apunto" placeholder="También puedes escribir o pegar un WhatsApp"></textarea>
+<div class="row" style="margin-top:10px"><button type="button" id="paste">Pegar</button><button class="main" id="send">Apuntar</button></div></form>
+</main>
+<script>
+"use strict";
+const LANG = "es-ES";
+// DATES
+const DAY = 86400000;
+const dayAt = (year, month, day) => Date.UTC(year, month - 1, day) / DAY;
+const FORMATS = new Map(), formatOf = (locale, options) => { const key = locale + JSON.stringify(options); if (!FORMATS.has(key)) FORMATS.set(key, new Intl.DateTimeFormat(locale, options)); return FORMATS.get(key); };
+const dayOf = (when, zone) => {
+  if (typeof when === "string" && /^\d{4}-\d{2}-\d{2}([T ][\d:.]+)?$/.test(when)) return dayAt(+when.slice(0, 4), +when.slice(5, 7), +when.slice(8, 10));
+  if (typeof when === "number" && Math.abs(when) < 1e7) return when;
+  const date = new Date(typeof when === "number" && when >= 1e9 && when < 4e9 ? when * 1000 : when ?? NaN), p = {};
+  if (isNaN(date)) return NaN;
+  for (const { type, value } of formatOf("en-US", { timeZone: zone, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(date)) p[type] = +value;
+  return dayAt(p.year, p.month, p.day);
+};
+const partsOf = day => { const d = new Date(day * DAY); return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, n: d.getUTCDate(), weekday: d.getUTCDay() }; };
+const sayDay = (day, locale, options = { weekday: "short", month: "short", day: "numeric" }) => formatOf(locale, { ...options, timeZone: "UTC" }).format(new Date(day * DAY));
+const daysFrom = (first, n) => Array.from({ length: n }, (_, i) => first + i);
+const midnights = (now, n = 3) => Array.from({ length: n }, (_, i) => { const d = new Date(now); return { at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + i + 1).getTime() + 1000, state: {} }; });
+const weekOf = (day, firstWeekday = 0) => daysFrom(day - (partsOf(day).weekday - firstWeekday + 7) % 7, 7);
+const daysInMonth = (year, month) => partsOf(dayAt(year, month + 1, 0)).n;
+const monthGrid = (year, month, firstWeekday = 0) => { const first = weekOf(dayAt(year, month, 1), firstWeekday)[0], weeks = Math.ceil((dayAt(year, month + 1, 1) - first) / 7); return Array.from({ length: weeks }, (_, w) => daysFrom(first + w * 7, 7).map(day => ({ day, n: partsOf(day).n, inMonth: partsOf(day).month === (month + 11) % 12 + 1 }))); };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const monthShort = day => cap(sayDay(day, LANG, { month: "short" }).replace(".", ""));
+
+const clampDay = (y, m, n) => { const f = partsOf(dayAt(y, m, 1)); return dayAt(f.year, f.month, Math.min(n, daysInMonth(f.year, f.month))); };
+const nextOf = (it, from) => {   // the first day of the item at or after `from`, else null
+  if (it.d >= from) return it.d;
+  if (!it.r) return null;
+  if (it.r === "d") return from;
+  if (it.r === "w") return from + (it.d - from) % 7 + ((it.d - from) % 7 < 0 ? 7 : 0);
+  const a = partsOf(it.d), f = partsOf(from), step = it.r === "m" ? 1 : 12, month = it.r === "m" ? f.month : a.month;
+  const day = clampDay(f.year, month, a.n);
+  return day >= from ? day : clampDay(f.year, month + step, a.n);
+};
+// READS "Dentista mañana a las 10:30", "Reel el viernes", "Cuotas cada mes el 5", "Cena 15/1 a las 9 de la noche"
+const WEEK = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"], MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const read = (text, today, fallback) => {
+  let t = text.normalize("NFC"), p = [...t].map(c => { const q = c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); return q.length === c.length ? q : c; }).join("");
+  let m = null, d = null, r = "", wd = null;
+  const take = (re, use) => { const f = re.exec(p); if (!f || use(f) === false) return false; const end = f.index + f[0].length; t = t.slice(0, f.index) + " " + t.slice(end); p = p.slice(0, f.index) + " " + p.slice(end); return true; };
+  const names = WEEK.join("|"), PART = "(?:\\s*(?:(?:de|por) la (manana|tarde|noche)|(am|pm))\\b)?";
+  const hour = (h, min, part, sure) => { h = +h; min = +min; if (h > 23 || min > 59) return false; const late = part === "tarde" || part === "noche" || part === "pm"; if (h === 12 && (part === "noche" || part === "am")) h = 0; else if (h < 12 && (late || (!part && !sure && h > 0 && h < 6))) h += 12; m = h * 60 + min; };
+  take(new RegExp("\\ba\\s+las?\\s+(\\d{1,2})(?:[:.](\\d{2})|\\s+(y media|y cuarto|menos cuarto))?(?!\\d)\\s*(?:h(?:oras?)?\\b)?" + PART), f => { if (hour(f[1], f[2] ?? { "y media": 30, "y cuarto": 15 }[f[3]] ?? 0, f[4] ?? f[5], f[2]) === false) return false; if (f[3] === "menos cuarto") m = (m + 1425) % 1440; })
+    || take(new RegExp("\\b(\\d{1,2}):(\\d{2})(?!\\d)\\s*(?:h(?:oras?)?\\b)?" + PART), f => hour(f[1], f[2], f[3] ?? f[4], true))
+    || take(/\b(\d{1,2})\s*h\b/, f => hour(f[1], 0, null, true));
+  const inMonth = (n, month, year) => { n = +n; month = +month; if (month < 1 || month > 12 || n < 1 || n > 31) return false; const y = partsOf(today).year; if (year) { year = +year < 100 ? 2000 + +year : +year; if (n > daysInMonth(year, month)) return false; d = dayAt(year, month, n); return; } for (let k = y; k < y + 9; k++) if (n <= daysInMonth(k, month) && dayAt(k, month, n) >= today) { d = dayAt(k, month, n); return; } return false; };
+  const nth = n => { n = +n; if (n < 1 || n > 31) return false; const a = partsOf(today); for (let k = 0; k < 4; k++) { const f = partsOf(dayAt(a.year, a.month + k, 1)); if (n <= daysInMonth(f.year, f.month) && dayAt(f.year, f.month, n) >= today) { d = dayAt(f.year, f.month, n); return; } } return false; };
+  take(/\bcada dia (\d{1,2})\b(?![:.h])/, f => { if (nth(f[1]) === false) return false; r = "m"; })
+    || take(/\b(?:cada|todos los|todas las)\s+(dia|semana|mes|ano)(?:s|es)?\b/, f => { r = { dia: "d", semana: "w", mes: "m", ano: "y" }[f[1]]; })
+    || take(new RegExp("\\b(?:cada|todos los)\\s+(" + names + ")s?\\b"), f => { r = "w"; wd = WEEK.indexOf(f[1]); d = today + (wd - partsOf(today).weekday + 7) % 7; });
+  const named = d == null && (take(/\bpasado manana\b/, () => { d = today + 2; }) || take(/(?<!\bla )\bmanana\b/, () => { d = today + 1; }) || take(/\bhoy\b/, () => { d = today; })
+    || take(/\b(?:dentro de|en)\s+(\d{1,3}|una?)\s+(dia|semana)s?\b/, f => { d = today + (+f[1] || 1) * (f[2] === "dia" ? 1 : 7); })
+    || take(new RegExp("\\b(?:el\\s+)?(?:dia\\s+)?(\\d{1,2})\\s+de\\s+(" + MONTHS.join("|") + ")(?:\\s+(?:de|del)\\s+(\\d{4}))?\\b"), f => inMonth(f[1], MONTHS.indexOf(f[2]) + 1, f[3]))
+    || take(/\b(?:el\s+)?(?:dia\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/, f => inMonth(f[1], f[2], f[3]))
+    || take(new RegExp("\\b(?:el\\s+|este\\s+)?(?:proximo\\s+)?(?:" + names + ")\\s+(\\d{1,2})\\b"), f => nth(f[1]))
+    || take(new RegExp("\\b(?:el\\s+|este\\s+)?(?:proximo\\s+)?(" + names + ")\\b(?:\\s+que viene)?"), f => { d = today + ((WEEK.indexOf(f[1]) - partsOf(today).weekday + 6) % 7) + 1; })
+    || take(/\b(?:el\s+dia|el|dia)\s+(\d{1,2})\b/, f => nth(f[1])));
+  if (named) take(new RegExp("\\b(?:el\\s+)?(?:" + names + ")\\s*(?=,|\\s|$)"), () => {});
+  if (!r && d != null && /\bcumple(anos)?\b/.test(p)) r = "y";
+  t = t.replace(/\s+/g, " ").replace(/\s+([,.;])/g, "$1").replace(/^[\s,.;:-]+|[\s,;:-]+$/g, "").replace(/(?:\s+(?:el|a|para|de|en))+$/i, "");
+  return { t: cap(t || text.trim()), d: d ?? fallback ?? today, m, r };
+};
+// THEMES. The color of the event in Google Calendar is the theme: both apps and the Cabina use these ids
+const THEMES = [
+  { k: "jg", name: "Entreno", full: "JuanGamarraPT", id: "11", day: "#A3243F", night: "#FF8FA3" }, { k: "cml", name: "Mala Leche", full: "Con Mala Leche", id: "9", day: "#2457B8", night: "#8FB4FF" },
+  { k: "cli", name: "Clientes", full: "Clientes", id: "10", day: "#1F7A4D", night: "#7FD6A4" }, { k: "mas", name: "Máster", full: "Máster", id: "3", day: "#6B3FA0", night: "#CDA8FF" }, { k: "per", name: "Personal", full: "Personal", id: "8", day: "#76686B", night: "#B9A9AD" }];
+const themeOf = id => THEMES.find(t => t.id === id) ?? THEMES[4];
+const guess = text => { const p = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); const is = (k, re) => (re.test(p) ? THEMES.find(t => t.k === k) : null);
+  return is("cml", /mala leche|faceless|canal sin cara|carton|muneco/) ?? is("mas", /\bmaster\b|examen|apuntes|universidad|\btfm\b/) ?? is("cli", /client|asesor|rutina|\bplan(es)? de\b|sesion con|entrenar a |entreno con/) ?? is("jg", /\breels?\b|video|grabar|guion|entren|gimnasio|gym\b|instagram|youtube|\bshorts?\b|tiktok|directo|miniatura/) ?? THEMES[4]; };
+
+
+const $ = id => document.getElementById(id), ZONE = "Europe/Madrid", KEY = "mi-agenda-url", GOOD = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/;
+const now = () => dayOf(Date.now(), ZONE), iso = d => new Date(d * DAY).toISOString().slice(0, 10), hhmm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const store = { get: () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }, set: v => { try { localStorage.setItem(KEY, v); return true; } catch { return false; } } };
+const tell = t => { $("say").textContent = t; };
+const link = new URLSearchParams(location.hash.slice(1)).get("u");
+if (link) { history.replaceState(null, "", location.pathname); if (GOOD.test(link) && (!store.get() || store.get() === link || confirm("Este móvil ya estaba conectado. ¿Cambio la conexión?"))) { store.set(link); tell("Conectado. Toca el micrófono y habla."); } }
+$("setup").hidden = GOOD.test(store.get());
+const post = async body => {
+  const url = store.get(); if (!GOOD.test(url)) throw new Error("setup");
+  const r = await fetch(url, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(25000), credentials: "omit" }), j = await r.json();
+  if (!j.ok) throw new Error(j.error || "no"); return j;
+};
+let busy = false, last = null;
+const send = async () => {
+  const text = $("text").value.trim(); if (!text || busy) return; if (!GOOD.test(store.get())) { $("setup").hidden = false; return tell("Falta conectar este móvil."); }
+  busy = true; $("send").disabled = true; $("ok").hidden = true; tell("Apuntando…");
+  try {
+    const it = read(text.replace(/\s+/g, " "), now()), long = it.t.length > 120, title = long ? it.t.slice(0, 117) + "…" : it.t;
+    const j = await post({ do: "add", title, day: iso(it.d), min: it.m, rule: it.r || "", color: guess(text).id, note: long ? text : "" });
+    last = j.id; $("what").textContent = title; const when = cap(sayDay(it.d, LANG, { weekday: "long", day: "numeric", month: "long" })) + (it.m != null ? " a las " + hhmm(it.m) : ", todo el día") + (it.r ? ", se repite" : "");
+    $("when").textContent = when; $("wa").href = "https://wa.me/?text=" + encodeURIComponent(title + "\n" + when); $("ok").hidden = false; $("undo").disabled = false; $("text").value = ""; tell("Apuntado.");
+  } catch (e) { tell(e.message === "setup" ? "Falta conectar este móvil." : e.name === "TimeoutError" ? "Google tarda en contestar. Mira tu agenda antes de repetirlo." : navigator.onLine === false ? "Sin internet. Tu texto sigue abajo." : "No se ha podido confirmar. Mira tu agenda antes de repetirlo. Tu texto sigue abajo."); }
+  busy = false; $("send").disabled = false;
+};
+$("form").onsubmit = e => { e.preventDefault(); send(); };
+$("undo").onclick = async () => { if (!last) return; $("undo").disabled = true; tell("Quitando…"); try { await post({ do: "undo", id: last }); last = null; $("ok").hidden = true; tell("Quitado."); } catch { $("undo").disabled = false; tell("No lo he podido quitar. Hazlo desde Mi Agenda."); } };
+$("paste").onclick = async () => { try { const t = await navigator.clipboard.readText(); if (t.trim()) { $("text").value = t.slice(0, 4000); tell("Míralo y pulsa Apuntar."); } else tell("No hay nada copiado."); } catch { $("text").focus(); tell("Mantén pulsado el cuadro y elige Pegar."); } };
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
+const listen = () => {
+  if (rec) return rec.stop(); if (busy) return;
+  if (!SR) { $("text").focus(); return tell("Este navegador no escucha. Abre la página en Chrome."); }
+  let heard = "", failed = ""; const r = rec = new SR(); r.lang = "es-ES"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.onstart = () => { $("mic").classList.add("on"); $("mic").ariaLabel = "Parar"; $("ok").hidden = true; tell("Te escucho…"); };
+  r.onresult = e => { heard = [...e.results].map(x => x[0].transcript).join(" ").replace(/\s+/g, " ").trim(); $("text").value = heard; };
+  r.onerror = e => { failed = e.error; };
+  r.onend = () => { rec = null; $("mic").classList.remove("on"); $("mic").ariaLabel = "Hablar"; if (failed === "not-allowed" || failed === "service-not-allowed") tell("Toca el micrófono y dale a Permitir. Si no sale, actívalo en los permisos de Chrome."); else if (failed === "network") tell("El dictado necesita internet."); else if (heard) send(); else tell("No te he oído. Toca y prueba otra vez."); };
+  try { r.start(); } catch { rec = null; tell("Toca el micrófono otra vez."); }
+};
+$("mic").onclick = listen;
+(async () => {
+  const q = new URLSearchParams(location.search); let shared = "";
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (q.has("compartido")) { try { const c = await caches.open("compartido"), r = await c.match("texto"); if (r) { shared = await r.text(); await c.delete("texto"); } } catch {} history.replaceState(null, "", location.pathname); }
+  if (shared) { $("text").value = shared.slice(0, 4000); return tell("Míralo y pulsa Apuntar."); }
+  if (q.has("escucha")) { history.replaceState(null, "", location.pathname); if (SR && GOOD.test(store.get())) { let st = "prompt"; try { st = (await navigator.permissions.query({ name: "microphone" })).state; } catch {} if (st === "granted") listen(); else tell("Toca el micrófono y habla."); } }
+})();
+</script></body></html>
